@@ -4,71 +4,62 @@
 // Repo: https://github.com/cccwinp/flight-to-2027
 // Non-commercial use only. Keep author attribution & LICENSE notice intact.
 
-// Real Reference Music Engine (assets/bgm.mp3) + Real-Time Bass Analyser + Cinema Spatial Pyrotechnic SFX!
+// Reliable direct music playback (assets/bgm.mp3) + desktop-only spatial pyrotechnic SFX.
 // Tastefully layers realistic harbor firework booms, rising rocket air-whooshes, and Shaku-dama crackling gold rain
 // beneath the song so explosions feel tactile, immersive & epic without ever muddying the music!
 
 export class MusicBeatEngine {
-  constructor(src = './assets/bgm.mp3') {
+  constructor(src = './assets/bgm.mp3', { enableSfx = true, audioEl = null } = {}) {
     this.src = src;
-    this.audioEl = new Audio(src);
+    this.enableSfx = !!enableSfx;
+    this.audioEl = audioEl || new Audio();
     this.audioEl.loop = true;
     this.audioEl.preload = 'auto';
-    this.audioEl.crossOrigin = 'anonymous';
     this.audioEl.volume = 0.88;
+    if (!this.audioEl.getAttribute('src')) this.audioEl.src = src;
 
     this.ctx = null;
-    this.analyser = null;
-    this.freqData = null;
     this.sfxGain = null;
     this.noiseBuf = null;
 
     this.isPlaying = false;
     this.muted = false;
     this.bassEnergy = 0;
-    this.trebleEnergy = 0;
     this.beatPulse = 0;
-    this._prevBass = 0;
+    this._lastBeatIndex = -1;
     this._lastBoomTime = 0;
     this._lastLaunchTime = 0;
+
+    this.audioEl.addEventListener('play', () => {
+      this.isPlaying = true;
+    });
+    this.audioEl.addEventListener('pause', () => {
+      this.isPlaying = false;
+    });
   }
 
-  _ensureContext() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      return;
-    }
+  async _ensureSfxContext() {
+    if (!this.enableSfx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
 
-    this.ctx = new AC();
-    const mediaSrc = this.ctx.createMediaElementSource(this.audioEl);
-    this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 1024;
-    this.analyser.smoothingTimeConstant = 0.72;
-    this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+    if (!this.ctx) {
+      this.ctx = new AC();
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.muted ? 0 : 0.56;
+      this.sfxGain.connect(this.ctx.destination);
 
-    this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = this.muted ? 0 : 0.94;
-
-    mediaSrc.connect(this.analyser);
-    this.analyser.connect(this.musicGain);
-    this.musicGain.connect(this.ctx.destination);
-
-    // Cinema pyrotechnic SFX bus (presence-calibrated to sit organically beside the soundtrack!)
-    this.sfxGain = this.ctx.createGain();
-    this.sfxGain.gain.value = this.muted ? 0 : 0.56;
-    this.sfxGain.connect(this.ctx.destination);
-
-    const rate = this.ctx.sampleRate;
-    const len = Math.floor(rate * 2.0);
-    this.noiseBuf = this.ctx.createBuffer(1, len, rate);
-    const nd = this.noiseBuf.getChannelData(0);
-    for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
+      const rate = this.ctx.sampleRate;
+      const len = Math.floor(rate * 2.0);
+      this.noiseBuf = this.ctx.createBuffer(1, len, rate);
+      const nd = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state === 'suspended') await this.ctx.resume();
   }
 
   async play() {
-    this._ensureContext();
+    if (this.enableSfx) this._ensureSfxContext().catch(() => {});
     try {
       await this.audioEl.play();
       this.isPlaying = true;
@@ -82,9 +73,6 @@ export class MusicBeatEngine {
   setMuted(m) {
     this.muted = m;
     this.audioEl.muted = m;
-    if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(m ? 0 : 0.94, this.ctx.currentTime, 0.05);
-    }
     if (this.sfxGain && this.ctx) {
       this.sfxGain.gain.setTargetAtTime(m ? 0 : 0.56, this.ctx.currentTime, 0.05);
     }
@@ -105,7 +93,7 @@ export class MusicBeatEngine {
 
   // Delicate rising firework rocket air-whoosh (subtle spatial ascent sound from the harbor waterline!)
   playRocketLaunch(pan = 0, isHero = false) {
-    if (!this.ctx || !this.sfxGain || this.muted || !this.isPlaying) return;
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.muted || !this.isPlaying) return;
     const now = this.ctx.currentTime;
     if (!isHero && now - this._lastLaunchTime < 0.28) return;
     this._lastLaunchTime = now;
@@ -140,7 +128,7 @@ export class MusicBeatEngine {
 
   // Cinema 3-layer spatial firework explosion: Sub-Bass Harbor Thump + Gunpowder Air-Crack + Lingering Crackle Sizzle!
   playFireworkBoom(scale = 1.0, pan = 0, type = 'chrysanthemum') {
-    if (!this.ctx || !this.sfxGain || this.muted || !this.isPlaying) return;
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.muted || !this.isPlaying) return;
     const now = this.ctx.currentTime;
     const isMega = type === 'shakuCrackle' || scale >= 1.85;
     if (!isMega && now - this._lastBoomTime < 0.065) return;
@@ -208,29 +196,22 @@ export class MusicBeatEngine {
   update(dt) {
     this.beatPulse = Math.max(0, this.beatPulse - dt * 3.8);
 
-    if (!this.analyser || !this.freqData || !this.isPlaying || this.audioEl.paused) {
+    if (!this.isPlaying || this.audioEl.paused) {
       this.bassEnergy *= 0.92;
-      this.trebleEnergy *= 0.92;
+      this._lastBeatIndex = -1;
       return;
     }
 
-    this.analyser.getByteFrequencyData(this.freqData);
-
-    let bassSum = 0;
-    for (let i = 1; i <= 10; i++) bassSum += this.freqData[i];
-    const bass = bassSum / (10 * 255);
-
-    let trebSum = 0;
-    for (let i = 40; i <= 120; i++) trebSum += this.freqData[i];
-    const treb = trebSum / (81 * 255);
-
-    const delta = bass - this._prevBass;
-    if (delta > 0.065 && bass > 0.42) {
-      this.beatPulse = Math.min(1.0, Math.max(this.beatPulse, delta * 6.5));
+    const beatPeriod = 0.4766;
+    const beatTime = this.audioEl.currentTime - 0.46;
+    const beatIndex = Math.floor(beatTime / beatPeriod);
+    if (beatIndex >= 0 && beatIndex !== this._lastBeatIndex) {
+      this.beatPulse = 1;
     }
-    this._prevBass = bass;
+    this._lastBeatIndex = beatIndex;
 
-    this.bassEnergy += (bass - this.bassEnergy) * Math.min(1, dt * 14);
-    this.trebleEnergy += (treb - this.trebleEnergy) * Math.min(1, dt * 10);
+    const beatPhase = ((beatTime % beatPeriod) + beatPeriod) % beatPeriod;
+    const beatEnergy = Math.exp(-beatPhase * 5.5);
+    this.bassEnergy += (beatEnergy - this.bassEnergy) * Math.min(1, dt * 14);
   }
 }

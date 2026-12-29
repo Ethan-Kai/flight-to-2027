@@ -53,6 +53,14 @@
 
   <div id="hud">
     <button id="music-prompt" type="button" class="music-prompt">点击开启音乐 · Tap for Sound</button>
+    <div id="landscape-hint" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 4.5h10a2 2 0 0 1 2 2V10" />
+        <path d="M17 19.5H7a2 2 0 0 1-2-2V10" />
+        <path d="M14.5 2.5 17 4.5l-2.5 2" />
+      </svg>
+      <span>横屏观看更佳 · Rotate</span>
+    </div>
 
     <div id="gesture-guide" aria-hidden="true">
       <span>食指 转向 · Point</span>
@@ -118,6 +126,7 @@
     <button id="hud-restore" class="pill-btn" type="button" title="显示控制栏 · Show Controls (H)">显示控制 · Show (H)</button>
   </div>
   <a id="author-credit" class="author-credit" href="https://v.douyin.com/0xs1NcfouF0/" target="_blank" rel="noopener noreferrer" title="原作者抖音主页">by 吮指原味小p</a>
+  <audio id="bgm-player" src="./assets/bgm.mp3" preload="auto" loop playsinline hidden></audio>
 
   <script type="module" src="./js/main.js"></script>
 </body>

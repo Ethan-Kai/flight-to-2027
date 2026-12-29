@@ -58,7 +58,6 @@ class FPVFireworksApp {
     this._exposeDebug();
 
     this.director.seedOpeningVolley();
-    this._tryStartMusic(false);
 
     this._clock = new THREE.Clock();
     this._animate();
@@ -200,7 +199,10 @@ class FPVFireworksApp {
   }
 
   _initScene() {
-    this.music = new MusicBeatEngine('./assets/bgm.mp3');
+    this.music = new MusicBeatEngine('./assets/bgm.mp3', {
+      enableSfx: !this.isMobile,
+      audioEl: document.getElementById('bgm-player'),
+    });
     this.horizon = new NightSkyHorizon(this.scene, this.isMobile, this.renderer, !this._isIntegratedGpu);
 
     this.pyro = new PhotorealPyroEngine(
@@ -577,6 +579,9 @@ class FPVFireworksApp {
         reflectInterval: this._reflectInterval,
         bloom: this.bloomPass.enabled,
         bloomScale: this._bloomScale,
+        audioPaused: this.music.audioEl.paused,
+        audioTime: Math.round(this.music.audioEl.currentTime * 10) / 10,
+        audioContext: this.music.ctx ? this.music.ctx.state : 'off',
         gestureMode: this.gestures.detector ? this.gestures.detector.mode : 'off',
         gestureDelegate: this.gestures.detector ? this.gestures.detector.delegate : 'off',
       }),

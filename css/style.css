@@ -435,6 +435,38 @@ body.slowmo-glow #beat-pulse {
   transform: translateX(-50%) translateY(-8px);
 }
 
+#landscape-hint {
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top) + 56px));
+  left: 50%;
+  z-index: 12;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 224, 163, 0.22);
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.74);
+  color: rgba(255, 246, 226, 0.78);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.25s ease;
+}
+
+#landscape-hint svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+body.gesture-active #landscape-hint,
+body.pure-mode #landscape-hint {
+  opacity: 0;
+}
+
 /* Sleek translucent Chinese Hand-Gesture Conductor Guide Bar — shown ONLY when Hand Gesture mode is toggled ON! */
 #gesture-guide {
   position: fixed;
@@ -945,5 +977,139 @@ body.pure-mode.pure-pip-on #gesture-pip.active {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: rgba(6, 8, 14, 0.94);
+  }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  #landscape-hint {
+    display: flex;
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  #landscape-hint {
+    display: none;
+  }
+
+  .cinema-vignette {
+    background: radial-gradient(
+      ellipse at 50% 48%,
+      rgba(0, 0, 0, 0) 48%,
+      rgba(0, 0, 0, 0.22) 74%,
+      rgba(0, 0, 0, 0.58) 92%,
+      rgba(0, 0, 0, 0.82) 100%
+    );
+  }
+
+  .music-prompt {
+    top: max(6px, env(safe-area-inset-top));
+    min-height: 44px;
+    padding: 6px 16px;
+    font-size: 11.5px;
+  }
+
+  .top-left {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+  }
+
+  .eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+  }
+
+  .telemetry {
+    font-size: 9.5px;
+  }
+
+  #status-toast {
+    top: max(8px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+  }
+
+  #photo-montage {
+    padding-bottom: 40px;
+  }
+
+  .montage-frame {
+    aspect-ratio: 4 / 3;
+    width: auto;
+    height: min(56vh, 44vw);
+    max-width: 68vw;
+    max-height: 60vh;
+  }
+
+  .subtitle-wrap {
+    bottom: max(60px, calc(env(safe-area-inset-bottom) + 54px));
+    width: min(72vw, 620px);
+  }
+
+  .sub-cn {
+    margin-bottom: 2px;
+    font-size: clamp(13px, 2.2vw, 18px);
+  }
+
+  .sub-en {
+    font-size: 9px;
+  }
+
+  .mini-dock {
+    left: 50%;
+    right: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    gap: 4px;
+    max-width: 96vw;
+  }
+
+  .pill-btn,
+  .author-credit {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .popover-item,
+  #hud-restore {
+    min-height: 46px;
+  }
+
+  .author-credit {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+  }
+
+  #gesture-guide {
+    top: max(54px, calc(env(safe-area-inset-top) + 48px));
+    max-width: 78vw;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px 10px;
+    border-radius: 14px;
+    font-size: 10px;
+    padding: 5px 12px;
+  }
+
+  #gesture-pip {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px));
+    width: 136px;
+    height: 118px;
+    padding: 6px;
+  }
+
+  .gesture-view {
+    width: 122px;
+    height: 84px;
   }
 }

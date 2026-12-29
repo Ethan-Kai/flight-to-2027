@@ -585,8 +585,9 @@ export class CinemaPhotoMontage {
   }
 
   _getFrameAspect() {
-    const isMobile = window.innerWidth <= 760;
-    if (isMobile) return 2 / 3;
+    if (this.frameEl && this.frameEl.clientWidth > 0 && this.frameEl.clientHeight > 0) {
+      return this.frameEl.clientWidth / this.frameEl.clientHeight;
+    }
     return this._dominantOrient === 'portrait' ? 3 / 4 : 4 / 3;
   }
 
