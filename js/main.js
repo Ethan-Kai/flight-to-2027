@@ -46,9 +46,10 @@ class FPVFireworksApp {
     this._wasPointing = false;
     this._avgFrameMs = 16.7;
     this._reflectInterval = this.isMobile ? 3 : 2;
-    this._perfTier = 1; // 1 = FULL CINEMA | 2 = Balanced (auto on <34fps) | 3 = Smooth Rescue (auto on <22fps / software GPU)
+    this._perfTier = this.isMobile ? 2 : 1; // 1 = FULL CINEMA | 2 = Balanced | 3 = Smooth Rescue
     this._lowFpsSec = 0;
-    this._highFpsSec = 0;
+    this._worldAccum = 0;
+    this._perfWarmup = 3.5;
 
     this._initRenderer();
     this._initScene();
@@ -88,9 +89,11 @@ class FPVFireworksApp {
       }
       if (/swiftshader|llvmpipe|software/i.test(this._gpuName)) {
         this._perfTier = 3;
-        document.body.classList.add('perf-tier-3');
       }
     } catch {}
+    if (this._perfTier === 1 && this._isIntegratedGpu) this._perfTier = 2;
+    document.body.classList.toggle('perf-tier-2', this._perfTier === 2);
+    document.body.classList.toggle('perf-tier-3', this._perfTier === 3);
     this._curDpr = this._computeSafeDpr();
     this.renderer.setPixelRatio(this._curDpr);
 
@@ -101,10 +104,11 @@ class FPVFireworksApp {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    // Keep crisp full-DPR scene buffer; run soft Gaussian bloom consistently at CSS viewport resolution
-    // (fixes 2.25× oversized initial bloom pass on 1.5x HiDPI Chrome — identical silky glow, ZERO blocky mips!)
+    // Keep the scene crisp while running the soft bloom chain at a lower resolution.
+    const bloomW = Math.max(1, Math.round(window.innerWidth * (this.isMobile ? 0.72 : 1)));
+    const bloomH = Math.max(1, Math.round(window.innerHeight * (this.isMobile ? 0.72 : 1)));
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      new THREE.Vector2(bloomW, bloomH),
       0.38,
       0.72,
       0.60
@@ -130,7 +134,8 @@ class FPVFireworksApp {
       mat.uniforms.gaussianCoefficients.value = coeffs;
     });
     this.composer.addPass(this.bloomPass);
-    this.bloomPass.setSize(window.innerWidth, window.innerHeight);
+    this._resizeBloomPass(window.innerWidth, window.innerHeight);
+    this.bloomPass.enabled = this._perfTier < 3;
     this.composer.addPass(new OutputPass());
   }
 
@@ -139,10 +144,34 @@ class FPVFireworksApp {
   // Full-quality default DPR (`1.5` desktop / `1.25` mobile); only eases down silently when a real device drops FPS!
   _computeSafeDpr() {
     const native = window.devicePixelRatio || 1;
-    const hardCap = this.isMobile ? 1.25 : 1.5;
-    if (this._perfTier === 3) return Math.min(native, this.isMobile ? 0.85 : 0.90);
+    const hardCap = this.isMobile ? 1.0 : 1.5;
+    if (this._perfTier === 3) return Math.min(native, this.isMobile ? 0.78 : 0.90);
     if (this._perfTier === 2) return Math.min(native, this.isMobile ? 1.0 : 1.1);
     return Math.min(native, hardCap);
+  }
+
+  _resizeBloomPass(width, height) {
+    const scale = this.isMobile ? (this._perfTier === 3 ? 0.50 : 0.72) : this._perfTier === 3 ? 0.75 : 1.0;
+    this._bloomScale = scale;
+    this.bloomPass.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+  }
+
+  _syncParticleDensity() {
+    const scale =
+      this._perfTier === 3
+        ? this.isMobile
+          ? 0.38
+          : 0.72
+        : this._perfTier === 2
+          ? this.isMobile
+            ? 0.78
+            : 0.92
+          : 1.0;
+    this.pyro.densityScale = this.pyro._baseDensityScale * scale;
+    this.pyro.sparkLimit =
+      this._perfTier === 3 ? (this.isMobile ? 18000 : 70000) : this._perfTier === 2 ? (this.isMobile ? 38000 : 90000) : this.pyro.maxSparks;
+    this.pyro.rayLimit =
+      this._perfTier === 3 ? (this.isMobile ? 1300 : 4200) : this._perfTier === 2 ? (this.isMobile ? 2500 : 5600) : this.pyro.maxRays;
   }
 
   _applyPerfTier(tier) {
@@ -157,7 +186,8 @@ class FPVFireworksApp {
       this.renderer.setPixelRatio(this._curDpr);
       this.renderer.setSize(w, h);
       this.composer.setSize(w, h);
-      this.bloomPass.setSize(w, h);
+      this._resizeBloomPass(w, h);
+      this.bloomPass.enabled = tier < 3;
     }
     if (this.horizon) {
       this.horizon.uniforms.uPixelRatio.value = this._curDpr;
@@ -165,6 +195,7 @@ class FPVFireworksApp {
     if (this.pyro && this.pyro.sparkMat) {
       this.pyro.sparkMat.uniforms.uPixelRatio.value = this._curDpr;
       if (this.pyro.wandMat) this.pyro.wandMat.uniforms.uPixelRatio.value = this._curDpr;
+      this._syncParticleDensity();
     }
   }
 
@@ -198,6 +229,8 @@ class FPVFireworksApp {
       },
       this.isMobile
     );
+    this.pyro._baseDensityScale = this.pyro.densityScale;
+    this._syncParticleDensity();
 
     this.montage = new CinemaPhotoMontage();
 
@@ -511,7 +544,7 @@ class FPVFireworksApp {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
       this.composer.setSize(w, h);
-      this.bloomPass.setSize(w, h);
+      this._resizeBloomPass(w, h);
       this.pyro.onResize(this._curDpr);
       this.horizon.onResize(this._curDpr);
     });
@@ -532,6 +565,8 @@ class FPVFireworksApp {
       stats: () => ({
         gpu: this._gpuName,
         tier: this._perfTier,
+        loopTime: Math.round(this.director.loopTime * 10) / 10,
+        montage: this.montage.active,
         fps: Math.round(1000 / Math.max(1, this._avgFrameMs)),
         avgFrameMs: Math.round(this._avgFrameMs * 10) / 10,
         dpr: Math.round(this._curDpr * 100) / 100,
@@ -540,6 +575,8 @@ class FPVFireworksApp {
         sparks: this.pyro.activeSparks,
         rays: this.pyro.activeRays,
         reflectInterval: this._reflectInterval,
+        bloom: this.bloomPass.enabled,
+        bloomScale: this._bloomScale,
         gestureMode: this.gestures.detector ? this.gestures.detector.mode : 'off',
         gestureDelegate: this.gestures.detector ? this.gestures.detector.delegate : 'off',
       }),
@@ -554,40 +591,39 @@ class FPVFireworksApp {
     const rocketDt = Math.min(0.25, realDelta);
     this.elapsed += rawDt;
 
-    // Universal Auto-FPS Quality Governor (keeps Chrome, Edge, Safari, iGPUs, 2K/4K & phones buttery smooth!):
-    // Silent 3-Tier Auto-FPS Governor (zero user settings! Full MAX cinema beauty on fast GPUs,
-    // automatically rescues integrated GPUs / 2.5K-4K Chrome / older phones without cutting a single firework!)
-    if (!document.hidden && realDelta > 0.002 && realDelta < 0.15) {
-      this._avgFrameMs = this._avgFrameMs * 0.92 + (realDelta * 1000) * 0.08;
-      if (this._avgFrameMs > 29) {
-        this._lowFpsSec += realDelta;
-        this._highFpsSec = 0;
-        if (this._perfTier === 1 && this._lowFpsSec > 1.8) {
-          this._applyPerfTier(2);
-          this._lowFpsSec = 0;
-        } else if (this._perfTier === 2 && this._avgFrameMs > 44 && this._lowFpsSec > 2.0) {
-          this._applyPerfTier(3);
-          this._lowFpsSec = 0;
-        }
-      } else if (this._avgFrameMs < 19) {
-        this._highFpsSec += realDelta;
+    // A leaky pressure counter avoids tier flapping when particle bursts momentarily lower FPS.
+    if (!document.hidden && realDelta > 0.002 && realDelta < 0.5) {
+      const frameMs = Math.min(250, realDelta * 1000);
+      this._avgFrameMs += (frameMs - this._avgFrameMs) * (frameMs > this._avgFrameMs ? 0.18 : 0.06);
+      const pressureDt = Math.min(realDelta, 0.1);
+      this._perfWarmup = Math.max(0, this._perfWarmup - pressureDt);
+      if (this._perfWarmup > 0) {
         this._lowFpsSec = 0;
-        if (this._perfTier > 1 && this._highFpsSec > 4.0) {
-          this._applyPerfTier(this._perfTier - 1);
-          this._highFpsSec = 0;
-        }
-      } else {
-        this._lowFpsSec = Math.max(0, this._lowFpsSec - realDelta * 0.5);
+      } else if (this._avgFrameMs > 29) {
+        this._lowFpsSec = Math.min(3, this._lowFpsSec + pressureDt);
+      } else if (this._avgFrameMs < 26) {
+        this._lowFpsSec = Math.max(0, this._lowFpsSec - pressureDt * 0.75);
+      }
+      if (this._perfWarmup === 0 && this._perfTier === 1 && this._avgFrameMs > 30 && this._lowFpsSec > 0.8) {
+        this._applyPerfTier(2);
+        this._lowFpsSec = 0;
+      } else if (
+        this._perfWarmup === 0 &&
+        this._perfTier === 2 &&
+        ((this._avgFrameMs > 38 && this._lowFpsSec > 0.6) || (this._avgFrameMs > 33 && this._lowFpsSec > 1.2))
+      ) {
+        this._applyPerfTier(3);
+        this._lowFpsSec = 0;
       }
     }
     // Keep reflection camera tightly locked to FPV rolls (ZERO 4-5 frame stale double-edge ghosting!).
     // dGPU updates every frame (`1`); iGPU / mobile caps at `2` frames max (never 4-5 during flight!).
     if (this.isMobile) {
-      this._reflectInterval = this._perfTier === 3 ? 3 : 2;
+      this._reflectInterval = this._perfTier === 3 ? 6 : this._perfTier === 2 ? 4 : 3;
     } else if (!this._isIntegratedGpu && this._perfTier === 1) {
       this._reflectInterval = 1;
     } else {
-      this._reflectInterval = 2;
+      this._reflectInterval = this._perfTier === 3 ? 3 : 2;
     }
 
     this.music.update(rawDt);
@@ -673,8 +709,23 @@ class FPVFireworksApp {
     this.pyro.bokehBoost = isParticleSlowMo ? 1.0 : 0.0;
 
     this.montage.update(this.director.loopTime, isFree);
-    this.pyro.update(this.elapsed, rawDt * this.particleScale, rocketDt);
-    this.horizon.update(this.elapsed, rawDt, this.camera.position);
+    this.gestures.setPaused(this.montage.active);
+
+    // During photos on mobile, keep DOM transitions at display rate while the distant 3D scene updates less often.
+    const throttleWorld = this.montage.active && this.isMobile && this._perfTier >= 2;
+    if (throttleWorld) {
+      this._worldAccum = Math.min(0.1, this._worldAccum + rawDt);
+    } else {
+      this._worldAccum = 0;
+    }
+    const worldInterval = this._perfTier === 3 ? 1 / 24 : 1 / 30;
+    const renderWorld = !throttleWorld || this._worldAccum >= worldInterval;
+    const worldDt = throttleWorld ? Math.min(0.066, this._worldAccum) : rawDt;
+    if (renderWorld) {
+      if (throttleWorld) this._worldAccum = 0;
+      this.pyro.update(this.elapsed, worldDt * this.particleScale, throttleWorld ? worldDt : rocketDt);
+      this.horizon.update(this.elapsed, worldDt, this.camera.position);
+    }
 
     const musicKick = Math.max(this.music.beatPulse, this.director.beatFlash);
     if (this.music.beatPulse > 0.35 && !this.montage.active && !this.director.inVocalSlowMo) {
@@ -725,13 +776,14 @@ class FPVFireworksApp {
       this.el.subEn.textContent = SUBTITLES[sIdx].en;
     }
 
-    // Adaptive Planar Mirror Reflection pass (Tier 3 skips redraw behind photos to keep beat-cuts locked on-time!)
-    if (!(this._perfTier === 3 && this.montage.active)) {
+    // The distant water reflection is invisible behind photos; skip or thin it on slower devices.
+    const skipMontageReflection = this.montage.active && (this.isMobile || this._perfTier >= 2);
+    if (renderWorld && !skipMontageReflection) {
       const reflStep = this.montage.active ? this._reflectInterval * 2 : this._reflectInterval;
       this.horizon.renderReflection(this.renderer, this.camera, !!this._forceReflect, [this.pyro.smokeGroup], reflStep);
       this._forceReflect = false;
     }
-    this.composer.render();
+    if (renderWorld) this.composer.render();
   }
 }
 

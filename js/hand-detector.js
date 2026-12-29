@@ -27,7 +27,7 @@ export async function openDetector(opts = {}) {
       return {
         mode: 'worker',
         delegate,
-        interval: delegate === 'GPU' ? 16 : 28,
+        interval: delegate === 'GPU' ? 32 : 50,
         async scan(video, time) {
           // Resize directly inside createImageBitmap for blazing GPU/CPU hand inference!
           let bitmap;
@@ -58,7 +58,7 @@ export async function openDetector(opts = {}) {
   return {
     mode: 'main',
     delegate: loaded.delegate,
-    interval: loaded.delegate === 'GPU' ? 24 : 70,
+    interval: loaded.delegate === 'GPU' ? 40 : 70,
     scan: (video, time) => loaded.detector.detectForVideo(video, time).landmarks,
     close: () => loaded.detector.close(),
   };

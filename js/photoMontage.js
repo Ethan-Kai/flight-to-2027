@@ -245,6 +245,9 @@ async function compressUploadedPhoto(file, maxSide = 1280, quality = 0.85) {
 
 export class CinemaPhotoMontage {
   constructor() {
+    this.isMobile =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && window.innerWidth < 1024);
     this.backdropEl = document.getElementById('montage-backdrop');
     this.bgStackEl = document.getElementById('montage-bg-stack');
     this.layer = document.getElementById('photo-montage');
@@ -257,6 +260,7 @@ export class CinemaPhotoMontage {
     this._embers = [];
     this._rushBokeh = [];
     this._heroBokeh = [];
+    this._emberSprites = [];
     this._emberRaf = 0;
     this._emberPulse = 0;
     this._emberLastT = 0;
@@ -285,7 +289,7 @@ export class CinemaPhotoMontage {
 
   _resizeEmbers() {
     if (!this.emberCanvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.0 : 1.5);
     this._emberW = window.innerWidth;
     this._emberH = window.innerHeight;
     this.emberCanvas.width = Math.max(1, Math.round(this._emberW * dpr));
@@ -323,6 +327,22 @@ export class CinemaPhotoMontage {
     return cvs;
   }
 
+  _makeEmberSprite(r, gr, b) {
+    const size = 64;
+    const center = size * 0.5;
+    const cvs = document.createElement('canvas');
+    cvs.width = size;
+    cvs.height = size;
+    const ctx = cvs.getContext('2d');
+    const gradient = ctx.createRadialGradient(center, center, 0, center, center, center);
+    gradient.addColorStop(0, 'rgba(255, 255, 246, 1)');
+    gradient.addColorStop(0.28, `rgba(${r}, ${gr}, ${b}, 0.65)`);
+    gradient.addColorStop(1, `rgba(${r}, ${gr}, ${b}, 0)`);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    return cvs;
+  }
+
   _spawnRushOrb(i, staggerZ) {
     // Bias trajectories outward diagonally so giant orbs sweep dramatically past left/right/top/bottom lens edges!
     const baseAng = (i * 2.39996) + (Math.random() - 0.5) * 0.42;
@@ -355,14 +375,17 @@ export class CinemaPhotoMontage {
       ringed: this._makeBokehSprite(r, gr, b, true),
       soft: this._makeBokehSprite(r, gr, b, false),
     }));
+    this._emberSprites = colors.map(([r, gr, b]) => this._makeEmberSprite(r, gr, b));
 
     // 1) 14 MASSIVE 3D fly-through orbs rushing right past & enveloping the camera lens!
-    for (let i = 0; i < 14; i++) {
-      this._rushBokeh.push(this._spawnRushOrb(i, 0.14 + (i / 14) * 1.48));
+    const rushCount = this.isMobile ? 8 : 14;
+    for (let i = 0; i < rushCount; i++) {
+      this._rushBokeh.push(this._spawnRushOrb(i, 0.14 + (i / rushCount) * 1.48));
     }
 
     // 2) 12 medium parallax bokeh orbs for overlapping depth layers
-    for (let i = 0; i < 12; i++) {
+    const heroCount = this.isMobile ? 7 : 12;
+    for (let i = 0; i < heroCount; i++) {
       this._heroBokeh.push({
         x: Math.random(),
         y: Math.random(),
@@ -378,10 +401,12 @@ export class CinemaPhotoMontage {
     }
 
     // 3) Crisp rim sparks + falling firework light streaks hugging frame & outer wings
-    for (let i = 0; i < 58; i++) {
-      const col = i < 46 ? colors[i % 2] : colors[i % colors.length];
+    const emberCount = this.isMobile ? 30 : 58;
+    const rimCount = this.isMobile ? 24 : 46;
+    for (let i = 0; i < emberCount; i++) {
+      const col = i < rimCount ? colors[i % 2] : colors[i % colors.length];
       this._embers.push({
-        kind: i < 46 ? 'rim' : 'streak',
+        kind: i < rimCount ? 'rim' : 'streak',
         edge: i % 4,
         u: Math.random(),
         spread: (Math.random() - 0.5) * 76,
@@ -389,10 +414,11 @@ export class CinemaPhotoMontage {
         y: Math.random(),
         vy: 0.032 + Math.random() * 0.075,
         vx: (Math.random() - 0.5) * 0.014,
-        r: i < 46 ? 1.1 + Math.pow(Math.random(), 2.0) * 2.5 : 1.4 + Math.random() * 1.1,
+        r: i < rimCount ? 1.1 + Math.pow(Math.random(), 2.0) * 2.5 : 1.4 + Math.random() * 1.1,
         ph: Math.random() * Math.PI * 2,
         spd: 1.5 + Math.random() * 2.6,
         col,
+        spriteIdx: i < rimCount ? i % 2 : i % colors.length,
         tail: 22 + Math.random() * 36,
       });
     }
@@ -552,15 +578,10 @@ export class CinemaPhotoMontage {
         g.stroke();
       }
       const rad = e.r * 3.2;
-      const rg = g.createRadialGradient(px, py, 0, px, py, rad);
-      rg.addColorStop(0, `rgba(255, 255, 246, ${a})`);
-      rg.addColorStop(0.28, `rgba(${r}, ${gr}, ${b}, ${a * 0.65})`);
-      rg.addColorStop(1, `rgba(${r}, ${gr}, ${b}, 0)`);
-      g.fillStyle = rg;
-      g.beginPath();
-      g.arc(px, py, rad, 0, Math.PI * 2);
-      g.fill();
+      g.globalAlpha = a;
+      g.drawImage(this._emberSprites[e.spriteIdx], px - rad, py - rad, rad * 2, rad * 2);
     }
+    g.globalAlpha = 1;
   }
 
   _getFrameAspect() {

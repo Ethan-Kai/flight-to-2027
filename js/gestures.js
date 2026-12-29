@@ -95,7 +95,7 @@ export class HandGestureController {
             facingMode: { ideal: 'user' },
             width: { ideal: 320 },
             height: { ideal: 240 },
-            frameRate: { ideal: 60 },
+            frameRate: { ideal: 30, max: 30 },
           },
           audio: false,
         });

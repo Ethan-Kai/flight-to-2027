@@ -133,12 +133,14 @@ export class PhotorealPyroEngine {
 
     // Desktop & Mobile adaptive capacity (paired with O(1) active compaction + setDrawRange for 3-4x FPS!)
     // Headroom protects crisp foreground `2027` digits from overwrite during the massive edge-to-edge Shaku-dama!
-    this.maxRays = this.isMobile ? 3200 : 6000;
-    this.maxSparks = this.isMobile ? 48000 : 96000;
-    this.maxSmoke = this.isMobile ? 64 : 120;
-    this.maxFlashes = this.isMobile ? 28 : 44;
-    this.densityScale = this.isMobile ? 0.56 : 1.0;
-    this.sizeBoost = this.isMobile ? 1.18 : 1.0;
+    this.maxRays = this.isMobile ? 2600 : 6000;
+    this.maxSparks = this.isMobile ? 40000 : 96000;
+    this.maxSmoke = this.isMobile ? 48 : 120;
+    this.maxFlashes = this.isMobile ? 24 : 44;
+    this.densityScale = this.isMobile ? 0.46 : 1.0;
+    this.sizeBoost = this.isMobile ? 1.22 : 1.0;
+    this.sparkLimit = this.maxSparks;
+    this.rayLimit = this.maxRays;
 
     this.smokeTextures = [createSmokeTexture(1), createSmokeTexture(2), createSmokeTexture(3)];
     this.starburstTex = createStarburstTexture();
@@ -640,14 +642,14 @@ export class PhotorealPyroEngine {
 
   _spawnSpark(x, y, z, vx, vy, vz, cStart, cEnd, maxLife, size, drag, grav, guidedTarget = null, strobe = 0, releaseLife = 0.55) {
     let i;
-    if (this.activeSparks < this.maxSparks) {
+    if (this.activeSparks < this.sparkLimit) {
       i = this.activeSparks++;
     } else {
       // NEVER overwrite active guided `2027` digit sparks when user pinches or triggers salvos!
       let found = -1;
-      for (let tries = 0; tries < this.maxSparks; tries++) {
+      for (let tries = 0; tries < this.sparkLimit; tries++) {
         const cand = this.sparkOverwriteCursor;
-        this.sparkOverwriteCursor = (cand + 1) % this.maxSparks;
+        this.sparkOverwriteCursor = (cand + 1) % this.sparkLimit;
         if (this.sGuided[cand] !== 1) {
           found = cand;
           break;
@@ -712,11 +714,11 @@ export class PhotorealPyroEngine {
 
   _allocRay() {
     let r;
-    if (this.activeRays < this.maxRays) {
+    if (this.activeRays < this.rayLimit) {
       r = this.rays[this.activeRays++];
     } else {
       r = this.rays[this.rayOverwriteCursor];
-      this.rayOverwriteCursor = (this.rayOverwriteCursor + 1) % this.maxRays;
+      this.rayOverwriteCursor = (this.rayOverwriteCursor + 1) % this.rayLimit;
     }
     r.active = true;
     r.staticDirty = true;
